@@ -1,6 +1,15 @@
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { Component, createContext, lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
 import photo from "./assets/photo.jpeg";
 import { profile, stackAll, content } from "./data.js";
+
+const Model3D = lazy(() => import("./Model3D.jsx"));
+
+/* If WebGL is unavailable or the 3D chunk fails, drop the model instead of taking the whole page down. */
+class Safe extends Component {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() { return this.state.failed ? null : this.props.children; }
+}
 
 const LangCtx = createContext(content("en"));
 const useT = () => useContext(LangCtx);
@@ -122,7 +131,7 @@ function Cursor() {
     let x = 0, y = 0, cx = 0, cy = 0, raf;
     const move = (e) => {
       x = e.clientX; y = e.clientY;
-      setBig(!!e.target.closest("a,button,.project"));
+      setBig(!!e.target.closest("a,button,.project,.model3d"));
     };
     const loop = () => {
       cx += (x - cx) * 0.18; cy += (y - cy) * 0.18;
@@ -252,9 +261,20 @@ const Section = ({ id, no, title, children }) => (
 );
 
 /* ---------- sections ---------- */
+function useMedia(query) {
+  const [on, setOn] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(query), f = () => setOn(mq.matches);
+    mq.addEventListener("change", f);
+    return () => mq.removeEventListener("change", f);
+  }, [query]);
+  return on;
+}
+
 function Hero() {
   const t = useT();
   const ref = useRef(null);
+  const wide = useMedia("(min-width: 1100px)");
   const spot = (e) => {
     const r = ref.current.getBoundingClientRect();
     ref.current.style.setProperty("--mx", `${e.clientX - r.left}px`);
@@ -287,6 +307,7 @@ function Hero() {
           <a className="btn" href="#contact">{t.ui.contactMe}</a>
         </div>
       </div>
+      {wide && <Safe><Suspense fallback={null}><Model3D /></Suspense></Safe>}
       <div className="hero-photo">
         <div className="ring" />
         <div className="photo-pop">
@@ -406,7 +427,11 @@ function Projects() {
               </div>
               <div className="p-body"><div>
                 <p>{p.desc}</p>
-                <div className="tags">{p.tags.map((tag) => <span key={tag} className="mono">{tag}</span>)}</div>
+                <div className="tags">
+                  {p.tags.map((tag) => <span key={tag} className="mono">{tag}</span>)}
+                  {p.link && <a className="mono live" href={p.link} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>Live ↗</a>}
+                  {p.repo && <a className="mono live" href={p.repo} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>GitHub ↗</a>}
+                </div>
               </div></div>
             </article>
           </Reveal>
